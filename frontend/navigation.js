@@ -103,14 +103,12 @@ class SafeNavigation {
                 window.app.logout();
             } else {
                 // Fallback logout
-                localStorage.removeItem('token');
-                window.location.href = '/map';
+                Session.logout().finally(() => { window.location.href = '/map'; });
             }
         } catch (error) {
             console.warn('Logout error (safe to ignore if from browser extension):', error);
             // Принудительный logout
-            localStorage.removeItem('token');
-            window.location.reload();
+            Session.logout().finally(() => window.location.reload());
         }
     }
 
@@ -139,7 +137,7 @@ class SafeNavigation {
     // Защищенная проверка токена
     hasValidToken() {
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             return token && token.length > 0;
         } catch (error) {
             return false;

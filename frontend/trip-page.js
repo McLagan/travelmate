@@ -16,7 +16,7 @@
         try {
             const r = await fetch(`${window.CONFIG.API_BASE_URL}${path}`, {
                 method, signal: ctrl.signal,
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+                headers: { 'Content-Type': 'application/json' },
                 body: body ? JSON.stringify(body) : undefined,
             });
             if (r.status === 401) { location.href = '/map'; throw new Error('not signed in'); }
@@ -651,7 +651,7 @@
 
     window.TripPage = { savePrice, showTab, fuelSetting, renameStart, renameApply,
         shareOpen, shareInvite, shareRole, shareRemove, shareLeave, shareClose: () => { $('sharePanel').hidden = true; } };
-    window.logout = () => { localStorage.removeItem('token'); location.href = '/map'; };
+    window.logout = async () => { await Session.logout(); location.href = '/map'; };
 
     document.addEventListener('DOMContentLoaded', async () => {
         document.querySelectorAll('.trip-tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));

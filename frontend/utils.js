@@ -144,10 +144,7 @@ class APIClient {
             }
         };
 
-        // Add auth token if available
-        if (window.app?.authToken) {
-            config.headers['Authorization'] = `Bearer ${window.app.authToken}`;
-        }
+        // the session is an httpOnly cookie that the browser sends by itself (see session.js)
 
         // Add data for non-GET requests
         if (data && method !== 'GET') {

@@ -4,10 +4,10 @@
     const $ = (id) => document.getElementById(id);
     const base = (window.CONFIG && window.CONFIG.API_BASE_URL) || '';
 
-    async function post(path, body, token) {
+    async function post(path, body) {
         const r = await fetch(`${base}${path}`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body || {}),
         });
         let data = null;
@@ -56,7 +56,7 @@
             btn.disabled = true;
             try {
                 const r = await post('/auth/reset-password', { token, password: p1 });
-                localStorage.removeItem('token');           // an old session on this browser is no longer valid
+                Session.clearFlag();           // the server has ended the session of this browser
                 form.style.display = 'none';
                 msg(r.message, true);
                 $('accountNext').style.display = 'block';
@@ -72,10 +72,9 @@
     const Security = {
         async mount(box) {
             this.box = box;
-            const token = localStorage.getItem('token');
-            if (!token) return;
+            if (!Session.flag()) return;
             try {
-                const r = await fetch(`${base}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+                const r = await fetch(`${base}/auth/me`);
                 this.user = r.ok ? await r.json() : null;
             } catch (e) { this.user = null; }
             this.render();
@@ -90,13 +89,13 @@
                         ${u.email_verified ? '<span class="sec-badge ok">✓ confirmed</span>' : '<span class="sec-badge warn">not confirmed</span>'}</div>
                     ${u.email_verified ? '' : '<button class="btn btn-secondary btn-sm" data-act="resend">Send confirmation link</button>'}
                 </div>
-                <form class="sec-form" data-form="pw">
+                ${u.has_password === false ? '<p class="tb-note">You sign in with Google and have no password yet. To set one, use “Forgot password” in the sign-in window.</p>' : `<form class="sec-form" data-form="pw">
                     <b>Change password</b>
                     <input type="password" class="form-input" name="cur" placeholder="Current password" autocomplete="current-password" required>
                     <input type="password" class="form-input" name="new1" placeholder="New password (at least 10 characters)" minlength="10" autocomplete="new-password" required>
                     <input type="password" class="form-input" name="new2" placeholder="Repeat the new password" minlength="10" autocomplete="new-password" required>
                     <button class="btn btn-primary btn-sm" type="submit">Change password</button>
-                </form>
+                </form>`}
                 <div class="sec-row">
                     <div><b>Other devices</b><br><span class="tb-note">Signed in on a shared computer or lost a phone?</span></div>
                     <button class="btn btn-secondary btn-sm" data-act="logoutAll">Sign out everywhere else</button>
@@ -105,11 +104,11 @@
                 ${note ? `<div class="account-msg ${ok ? 'ok' : 'err'}">${esc(note)}</div>` : ''}`;
             this.box.querySelector('[data-act=resend]')?.addEventListener('click', () => this.resend());
             this.box.querySelector('[data-act=logoutAll]').addEventListener('click', () => this.logoutAll());
-            this.box.querySelector('[data-form=pw]').addEventListener('submit', (e) => this.changePassword(e));
+            this.box.querySelector('[data-form=pw]')?.addEventListener('submit', (e) => this.changePassword(e));
         },
 
         async resend() {
-            try { const r = await post('/auth/resend-verification', {}, localStorage.getItem('token')); this.render(r.message, true); }
+            try { const r = await post('/auth/resend-verification', {}); this.render(r.message, true); }
             catch (e) { this.render(e.message, false); }
         },
 
@@ -118,17 +117,14 @@
             const f = e.target;
             if (f.new1.value !== f.new2.value) { this.render('The two new passwords are different.', false); return; }
             try {
-                const r = await post('/auth/change-password', { current_password: f.cur.value, new_password: f.new1.value },
-                                     localStorage.getItem('token'));
-                localStorage.setItem('token', r.access_token);
+                await post('/auth/change-password', { current_password: f.cur.value, new_password: f.new1.value });
                 this.render('Password changed. Other devices have been signed out.', true);
             } catch (err) { this.render(err.message, false); }
         },
 
         async logoutAll() {
             try {
-                const r = await post('/auth/logout-all', {}, localStorage.getItem('token'));
-                localStorage.setItem('token', r.access_token);
+                await post('/auth/logout-all', {});
                 this.render('Done: every other device has been signed out.', true);
             } catch (e) { this.render(e.message, false); }
         },

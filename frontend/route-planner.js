@@ -935,7 +935,7 @@ function waitForUser(app, timeoutMs = 8000) {
         const t0 = Date.now();
         const tick = () => {
             if (app.currentUser) return resolve(app.currentUser);
-            if (Date.now() - t0 > timeoutMs || !localStorage.getItem('token')) return resolve(null);
+            if (Date.now() - t0 > timeoutMs || !Session.flag()) return resolve(null);
             setTimeout(tick, 100);
         };
         tick();

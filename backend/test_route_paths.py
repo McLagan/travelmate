@@ -3,8 +3,6 @@ FastAPI picks the first path that matches. A fixed path such as /routes/explore-
 is never reached: {route_id} swallows it and answers 422 'route_id must be an integer'.
 """
 
-import pytest
-
 from app.routers import routes as routes_router
 
 
@@ -19,8 +17,5 @@ def test_fixed_one_segment_paths_are_declared_before_the_route_id_path():
     assert shadowed == [], f"unreachable because /{{route_id}} comes first: {shadowed}"
 
 
-test_fixed_one_segment_paths_are_declared_before_the_route_id_path = pytest.mark.xfail(
-    strict=True,
-    reason="KNOWN BUG: GET /routes/explore-pois is declared after /{route_id} and answers 422. "
-           "Move that function above get_route(); then this test passes and the xfail mark must be removed.",
-)(test_fixed_one_segment_paths_are_declared_before_the_route_id_path)
+def test_explore_pois_is_reachable():
+    assert "/explore-pois" in _get_paths()

@@ -45,3 +45,8 @@ jobs:
             node --check "$f" || { echo "::error file=$f::syntax error"; status=1; }
           done
           exit $status
+      - name: Front-end tests (session code)
+        working-directory: tests-frontend
+        run: |
+          npm ci
+          npm test

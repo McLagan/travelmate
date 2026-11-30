@@ -28,7 +28,7 @@ class Config {
     loadConfig() {
         const configs = {
             development: {
-                API_BASE_URL: 'http://localhost:8088',
+                API_BASE_URL: window.location.origin,   // the backend serves the site itself (development as well): the session cookie needs one origin
                 APP_NAME: 'TravelMate (Dev)',
                 DEBUG: true,
                 LOG_LEVEL: 'debug',

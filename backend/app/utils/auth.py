@@ -5,9 +5,10 @@ Authentication utilities: password hashing and policy, JWT tokens, current user,
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from jose import JWTError, jwt
+import jwt
+from jwt import PyJWTError
 from passlib.context import CryptContext
-from fastapi import HTTPException, status, Depends, Request
+from fastapi import HTTPException, status, Depends, Request, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -25,7 +26,7 @@ pwd_context = CryptContext(
 # verified against when the email is unknown, so "no such user" takes as long as "wrong password"
 _DUMMY_HASH = pwd_context.hash("timing-equaliser-not-a-real-password")
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)    # no header -> None: the session cookie is tried next
 
 PASSWORD_MIN = 10
 PASSWORD_MAX_BYTES = 72   # bcrypt ignores everything after 72 bytes
@@ -101,17 +102,69 @@ _UNAUTHORIZED = HTTPException(
 
 def verify_token(token: str) -> dict:
     try:
-        return jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
-    except JWTError:
+        # a token without expiry or subject is refused; one with an "aud" (e.g. the Google sign-in cookie) is refused too
+        return jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"], options={"require": ["exp", "sub"]})
+    except PyJWTError:
         raise _UNAUTHORIZED
 
 
+# ---------- browser session: an httpOnly cookie (JavaScript cannot read it, so a script injected into the page cannot steal it) ----------
+
+SESSION_COOKIE = "tm_session"
+SIGNED_IN_COOKIE = "tm_signed_in"        # not a secret: tells our pages (JavaScript) that a session exists
+_SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+
+
+def _cookie_secure() -> bool:
+    return settings.APP_BASE_URL.lower().startswith("https://")
+
+
+def set_session_cookie(response: Response, user: User) -> str:
+    """Sign the browser in: sets the session cookie and returns the token (API clients may use it as a Bearer token)."""
+    token = token_for(user)
+    max_age = settings.ACCESS_TOKEN_EXPIRE_HOURS * 3600
+    response.set_cookie(SESSION_COOKIE, token, max_age=max_age, httponly=True, secure=_cookie_secure(),
+                        samesite="lax", path="/")
+    # JavaScript cannot see the cookie above, so a harmless twin lets the pages know whether the person is signed in
+    response.set_cookie(SIGNED_IN_COOKIE, "1", max_age=max_age, httponly=False, secure=_cookie_secure(),
+                        samesite="lax", path="/")
+    return token
+
+
+def clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=_cookie_secure(), httponly=True, samesite="lax")
+    response.delete_cookie(SIGNED_IN_COOKIE, path="/", secure=_cookie_secure(), httponly=False, samesite="lax")
+
+
+def is_browser_client(request: Request) -> bool:
+    """Our own pages: they send X-Requested-With (see frontend/session.js) and live on the session cookie."""
+    return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+
+def require_csrf_header(request: Request) -> None:
+    """A cookie is sent by the browser on its own, also when another site makes it send a request. A page of another
+    site cannot add this header without our server's CORS permission, so requests that change data and rely on the
+    cookie must carry it. (SameSite=Lax on the cookie is a second layer.)"""
+    if request.method not in _SAFE_METHODS and not is_browser_client(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Missing X-Requested-With header")
+
+
 def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
     db: Session = Depends(get_db)
 ) -> User:
-    """Current user from the bearer token. Nothing about the token or the user is logged."""
-    payload = verify_token(credentials.credentials)
+    """Current user from `Authorization: Bearer <token>` (API clients) or from the session cookie (our pages).
+    Nothing about the token or the user is logged."""
+    if credentials is not None and credentials.credentials:
+        token = credentials.credentials
+    else:
+        token = request.cookies.get(SESSION_COOKIE)
+        if token:
+            require_csrf_header(request)
+    if not token:
+        raise _UNAUTHORIZED
+    payload = verify_token(token)
     email = payload.get("sub")
     if not email:
         raise _UNAUTHORIZED

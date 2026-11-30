@@ -295,7 +295,7 @@ const StopPlaces = {
         if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
         try {
             const r = await fetch(`${window.CONFIG.API_BASE_URL}/profile/places`, {
-                method: 'POST', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }, body: fd,
+                method: 'POST', headers: { }, body: fd,
             });
             if (!r.ok) throw new Error(`HTTP ${r.status}`);
             const place = await r.json();

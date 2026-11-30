@@ -10,9 +10,9 @@
     }
 
     async function api(method, path) {
-        const token = localStorage.getItem('token');
+        const token = Session.flag();
         const resp = await fetch(`${window.CONFIG.API_BASE_URL}${path}`, {
-            method, headers: { 'Authorization': `Bearer ${token}` },
+            method, headers: { },
         });
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const text = await resp.text();
@@ -31,7 +31,7 @@
 
     async function loadMyRoutes() {
         const box = document.getElementById('myRoutesList');
-        if (!box || !localStorage.getItem('token')) return;
+        if (!box || !Session.flag()) return;
         try {
             const data = await api('GET', `/routes/?limit=100&_=${Date.now()}`);
             const routes = data.routes || [];

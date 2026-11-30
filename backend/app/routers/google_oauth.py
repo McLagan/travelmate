@@ -1,8 +1,8 @@
 """
 Sign in with Google: /auth/providers, /auth/google/login, /auth/google/callback.
 
-The browser is redirected back to "/" with the result in the #fragment (like the e-mail links): fragments are not
-sent to servers or in the Referer header, and the page removes it from the address bar at once.
+The browser is redirected back to "/" with the session in an httpOnly cookie and only the outcome in the #fragment
+(google=ok or google_error=<code>); the page removes the fragment from the address bar at once.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -14,7 +14,7 @@ from app.database import get_db
 from app.services import google_auth
 from app.services.google_auth import GoogleAuthError
 from app.utils import ratelimit as rl
-from app.utils.auth import client_ip, token_for
+from app.utils.auth import client_ip, set_session_cookie
 
 router = APIRouter()
 
@@ -77,4 +77,6 @@ def google_callback(request: Request, code: str = "", state: str = "", error: st
         user = google_auth.sign_in_or_create(db, claims)
     except GoogleAuthError as e:
         return _back(f"google_error={e.code}")
-    return _back(f"google={token_for(user)}")
+    r = _back("google=ok")                              # no token in the address: the session is the httpOnly cookie
+    set_session_cookie(r, user)
+    return r

@@ -134,7 +134,7 @@ const AIReview = {
             try {
                 r = await fetch(`${window.CONFIG.API_BASE_URL}/routes/ai-review`, {
                     method: 'POST', signal: ctrl.signal,
-                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ trip: await this.tripWithWeather(rp), wishes: this.wishes() || null }),
                 });
             } finally { clearTimeout(timer); }
@@ -171,7 +171,7 @@ const AIReview = {
         try {
             const r = await fetch(`${window.CONFIG.API_BASE_URL}/routes/ai-edit`, {
                 method: 'POST', signal: ctrl.signal,
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ trip: await this.tripWithWeather(rp), request, coords: rp.stops.map(s => [s.lat, s.lng]) }),
             });
             const j = await r.json().catch(() => ({}));

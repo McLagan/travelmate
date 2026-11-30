@@ -3,7 +3,7 @@ Authentication routes: register, login, password reset by email, email verificat
 Rate-limited; no credentials, tokens or emails in the logs.
 """
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,8 @@ from app.schemas.auth import (UserRegister, UserResponse, Token, MessageResponse
                               ResetPasswordIn, TokenIn, ChangePasswordIn)
 from app.services import auth as svc
 from app.services import mailer
-from app.utils.auth import get_current_user, token_for, client_ip, normalize_email
+from app.utils.auth import (get_current_user, client_ip, normalize_email, set_session_cookie, clear_session_cookie,
+                            is_browser_client, require_csrf_header, SESSION_COOKIE)
 from app.utils import ratelimit as rl
 from fastapi import HTTPException, status
 
@@ -26,6 +27,13 @@ HOUR = 3600
 def _link(path: str, token: str) -> str:
     # token in the #fragment: browsers never send it to the server or in the Referer
     return f"{settings.APP_BASE_URL.rstrip('/')}{path}#token={token}"
+
+
+def _session(request: Request, response: Response, user: User) -> dict:
+    """Sign the browser in with the httpOnly session cookie. Our own pages never see the token (they live on the
+    cookie); API clients, which do not send X-Requested-With, also get it in the body for `Authorization: Bearer`."""
+    token = set_session_cookie(response, user)
+    return {"access_token": None if is_browser_client(request) else token, "token_type": "bearer"}
 
 
 def _send_verification(db: Session, user: User, background: BackgroundTasks):
@@ -47,7 +55,8 @@ def register_user(user_data: UserRegister, request: Request, background: Backgro
 
 
 @router.post("/login", response_model=Token)
-def login_user(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login_user(request: Request, response: Response, form_data: OAuth2PasswordRequestForm = Depends(),
+               db: Session = Depends(get_db)):
     ip = client_ip(request)
     email = normalize_email(form_data.username)
     rl.check_and_record(f"login:ip:{ip}", 30, 600)
@@ -60,7 +69,7 @@ def login_user(request: Request, form_data: OAuth2PasswordRequestForm = Depends(
         rl.record(fail_key)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
     rl.reset(fail_key)
-    return {"access_token": token_for(user), "token_type": "bearer"}
+    return _session(request, response, user)
 
 
 @router.get("/me", response_model=UserResponse)
@@ -88,9 +97,10 @@ def forgot_password(body: ForgotPasswordIn, request: Request, background: Backgr
 
 
 @router.post("/reset-password", response_model=MessageResponse)
-def reset_password(body: ResetPasswordIn, request: Request, db: Session = Depends(get_db)):
+def reset_password(body: ResetPasswordIn, request: Request, response: Response, db: Session = Depends(get_db)):
     rl.check_and_record(f"reset:ip:{client_ip(request)}", 20, HOUR)
     svc.reset_password(db, body.token, body.password)
+    clear_session_cookie(response)                   # every session is signed out, also the one of this browser
     return {"message": "Password changed. Sign in with the new password - other devices have been signed out."}
 
 
@@ -112,8 +122,8 @@ def resend_verification(background: BackgroundTasks, current_user: User = Depend
 
 
 @router.post("/change-password", response_model=Token)
-def change_password(body: ChangePasswordIn, current_user: User = Depends(get_current_user),
-                    db: Session = Depends(get_db)):
+def change_password(body: ChangePasswordIn, request: Request, response: Response,
+                    current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """New password; every other session is signed out, this one gets a fresh token."""
     fail_key = f"change:fail:{current_user.id}"
     wait = rl.retry_after(fail_key, 5, 900)
@@ -125,11 +135,21 @@ def change_password(body: ChangePasswordIn, current_user: User = Depends(get_cur
         if e.detail == "Current password is wrong":
             rl.record(fail_key)
         raise
-    return {"access_token": token_for(user), "token_type": "bearer"}
+    return _session(request, response, user)
 
 
 @router.post("/logout-all", response_model=Token)
-def logout_all(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Sign out on every other device (stolen token, shared computer)."""
+def logout_all(request: Request, response: Response, current_user: User = Depends(get_current_user),
+               db: Session = Depends(get_db)):
+    """Sign out on every other device (stolen token, shared computer); this browser gets a fresh cookie."""
     user = svc.logout_everywhere(db, current_user)
-    return {"access_token": token_for(user), "token_type": "bearer"}
+    return _session(request, response, user)
+
+
+@router.post("/logout", response_model=MessageResponse)
+def logout(request: Request, response: Response):
+    """Sign this browser out: removes the session cookie (JavaScript cannot, it is httpOnly)."""
+    if request.cookies.get(SESSION_COOKIE):
+        require_csrf_header(request)
+    clear_session_cookie(response)
+    return {"message": "Signed out."}

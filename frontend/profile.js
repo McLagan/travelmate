@@ -80,7 +80,7 @@ class ProfileManager {
     }
 
     async checkAuth() {
-        const token = localStorage.getItem('token');
+        const token = Session.flag();
         console.log('🔐 Profile checkAuth: token =', token ? 'EXISTS' : 'NOT_FOUND');
 
         if (!token) {
@@ -93,7 +93,6 @@ class ProfileManager {
             console.log('📡 Profile: Making auth request to /auth/me');
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/auth/me`, {
                 headers: {
-                    'Authorization': `Bearer ${token}`
                 }
             });
 
@@ -107,17 +106,16 @@ class ProfileManager {
             console.log('✅ Profile: User authenticated:', this.user.name);
         } catch (error) {
             console.error('❌ Profile: Auth check failed:', error);
-            localStorage.removeItem('token');
+            Session.clearFlag();
             window.location.href = '/map';
         }
     }
 
     async loadProfile() {
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/dashboard`, {
                 headers: {
-                    'Authorization': `Bearer ${token}`
                 }
             });
 
@@ -320,11 +318,10 @@ class ProfileManager {
         }
 
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/places/${placeId}`, {
                 method: 'DELETE',
                 headers: {
-                    'Authorization': `Bearer ${token}`
                 }
             });
 
@@ -406,7 +403,7 @@ class ProfileManager {
         console.log('🔍 isSelected:', isSelected);
 
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             console.log('🔍 token:', token ? 'EXISTS' : 'NOT_FOUND');
 
             if (isSelected) {
@@ -416,7 +413,6 @@ class ProfileManager {
                     const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/visited-countries/${country.id}`, {
                         method: 'DELETE',
                         headers: {
-                            'Authorization': `Bearer ${token}`
                         }
                     });
 
@@ -448,8 +444,7 @@ class ProfileManager {
                     const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/visited-countries`, {
                         method: 'POST',
                         headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${token}`
+                            'Content-Type': 'application/json'
                         },
                         body: JSON.stringify(requestBody)
                     });
@@ -485,11 +480,10 @@ class ProfileManager {
         }
 
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/visited-countries/${countryId}`, {
                 method: 'DELETE',
                 headers: {
-                    'Authorization': `Bearer ${token}`
                 }
             });
 
@@ -518,7 +512,7 @@ class ProfileManager {
                 await this.uploadAvatar();
             }
 
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             const profileData = {
                 name: formData.get('name'),
                 bio: formData.get('bio')
@@ -529,8 +523,7 @@ class ProfileManager {
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/me`, {
                 method: 'PUT',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(profileData)
             });
@@ -967,11 +960,10 @@ class ProfileManager {
         if (container) container.classList.add('uploading');
 
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/avatar`, {
                 method: 'POST',
                 headers: {
-                    'Authorization': `Bearer ${token}`
                 },
                 body: formData
             });
@@ -1006,11 +998,10 @@ class ProfileManager {
 
     async deleteAvatar() {
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/avatar`, {
                 method: 'DELETE',
                 headers: {
-                    'Authorization': `Bearer ${token}`
                 }
             });
 
@@ -1197,7 +1188,7 @@ class ProfileManager {
             console.log('  placeLongitude value:', lngField?.value);
             console.log('  Form valid:', document.getElementById('addPlaceForm').checkValidity());
 
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
 
             // Collect all form data including new fields
             const placeData = this.collectPlaceFormData(formData);
@@ -1217,7 +1208,6 @@ class ProfileManager {
             const photoInput = document.getElementById('profilePlacePhoto');
             const requestData = new FormData();
             const headers = {
-                'Authorization': `Bearer ${token}`
             };
 
             // Add all form data
@@ -1450,8 +1440,8 @@ window.openFullMap = function() {
     window.location.href = '/map';
 };
 
-window.logout = function() {
-    localStorage.removeItem('token');
+window.logout = async function() {
+    await Session.logout();
     window.location.href = '/map';
 };
 

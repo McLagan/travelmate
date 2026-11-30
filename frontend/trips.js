@@ -3,10 +3,9 @@
  */
 (function () {
     const esc = t => { const d = document.createElement('div'); d.textContent = t == null ? '' : String(t); return d.innerHTML; };
-    const token = () => localStorage.getItem('token');
 
     async function api(method, path) {
-        const r = await fetch(`${window.CONFIG.API_BASE_URL}${path}`, { method, headers: { Authorization: `Bearer ${token()}` } });
+        const r = await fetch(`${window.CONFIG.API_BASE_URL}${path}`, { method, headers: { } });
         if (r.status === 401) { location.href = '/map'; return null; }
         if (!r.ok) {
             let d = null;
@@ -131,7 +130,7 @@
         if (!confirm('Leave this trip? It will disappear from your trips (the owner keeps it).')) return;
         try { await api('POST', `/sharing/routes/${id}/leave`); load(); } catch (e) { alert('Failed: ' + e.message); }
     };
-    window.logout = () => { localStorage.removeItem('token'); location.href = '/map'; };
+    window.logout = async () => { await Session.logout(); location.href = '/map'; };
 
     document.addEventListener('DOMContentLoaded', async () => {
         try {

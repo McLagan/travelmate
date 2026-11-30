@@ -11,6 +11,7 @@ Sign in with Google: OpenID Connect, authorization code flow with PKCE.
 
 import base64
 import hashlib
+import json
 import secrets
 import threading
 import time
@@ -19,7 +20,8 @@ from typing import Optional, Tuple
 from urllib.parse import urlencode
 
 import httpx
-from jose import jwt, JWTError
+import jwt
+from jwt import PyJWTError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -86,10 +88,10 @@ def read_flow(cookie: Optional[str], state: Optional[str]) -> Tuple[str, str]:
     if not cookie or not state:
         raise GoogleAuthError("expired")
     try:
-        # python-jose skips the audience / expiry checks when the claim is missing, hence require_*
+        # "require": a token without audience or expiry is refused, not silently accepted
         data = jwt.decode(cookie, settings.SECRET_KEY, algorithms=["HS256"], audience=_FLOW_AUD,
-                          options={"require_aud": True, "require_exp": True})
-    except JWTError:
+                          options={"require": ["aud", "exp"]})
+    except PyJWTError:
         raise GoogleAuthError("expired")
     if data.get("aud") != _FLOW_AUD or not all(isinstance(data.get(k), str) for k in ("st", "no", "cv")):
         raise GoogleAuthError("expired")
@@ -143,21 +145,34 @@ def _keys_for(kid: Optional[str]) -> dict:
         return _jwks["keys"]
 
 
+def _public_key(kid: Optional[str]):
+    """Google's public key of that id as a key object (None when Google publishes no such key)."""
+    for k in _keys_for(kid).get("keys", []):
+        if kid and k.get("kid") == kid and k.get("kty") == "RSA":
+            return jwt.algorithms.RSAAlgorithm.from_jwk(json.dumps(k))
+    return None
+
+
 def verify_id_token(id_token: str, access_token: Optional[str], nonce: str) -> dict:
     """Claims of a valid Google ID token for this app; GoogleAuthError otherwise."""
     try:
         header = jwt.get_unverified_header(id_token)
-        claims = jwt.decode(id_token, _keys_for(header.get("kid")), algorithms=["RS256"],
-                            audience=settings.GOOGLE_CLIENT_ID, access_token=access_token,
-                            options={"require_aud": True, "require_exp": True, "require_iss": True,
-                                     "require_sub": True})
-    except (JWTError, ValueError):
+        if header.get("alg") != "RS256":
+            raise GoogleAuthError("failed")
+        key = _public_key(header.get("kid"))
+        if key is None:
+            raise GoogleAuthError("failed")
+        claims = jwt.decode(id_token, key, algorithms=["RS256"], audience=settings.GOOGLE_CLIENT_ID,
+                            issuer=list(ISSUERS), leeway=10,
+                            options={"require": ["aud", "exp", "iss", "sub"]})
+    except (PyJWTError, ValueError, KeyError):
         raise GoogleAuthError("failed")
-    aud = claims.get("aud")
-    if aud != settings.GOOGLE_CLIENT_ID and not (isinstance(aud, list) and settings.GOOGLE_CLIENT_ID in aud):
-        raise GoogleAuthError("failed")
-    if claims.get("iss") not in ISSUERS:
-        raise GoogleAuthError("failed")
+    at_hash = claims.get("at_hash")
+    if at_hash is not None:
+        # the hash of the access token that came with the ID token (left half of its SHA-256)
+        expected = _b64url(hashlib.sha256((access_token or "").encode("ascii", "ignore")).digest()[:16])
+        if not access_token or not secrets.compare_digest(str(at_hash), expected):
+            raise GoogleAuthError("failed")
     if not secrets.compare_digest(str(claims.get("nonce", "")), nonce):
         raise GoogleAuthError("failed")
     if not claims.get("sub") or not claims.get("email"):

@@ -3,6 +3,7 @@ Tests for "Sign in with Google". Google itself is replaced: the ID tokens are re
 generated here, and the key set / code exchange are patched in. Run from backend/:  python -m pytest test_google_auth.py
 """
 
+import json
 import os
 import time
 from urllib.parse import urlparse, parse_qs
@@ -15,7 +16,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from jose import jwk, jwt
+import jwt
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -36,8 +37,7 @@ KID = "test-key-1"
 _key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 _PRIVATE_PEM = _key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                   serialization.NoEncryption()).decode()
-_PUBLIC_JWK = jwk.construct(_key.public_key().public_bytes(
-    serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo).decode(), "RS256").to_dict()
+_PUBLIC_JWK = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(_key.public_key()))
 _PUBLIC_JWK.update({"kid": KID, "use": "sig", "alg": "RS256"})
 JWKS = {"keys": [_PUBLIC_JWK]}
 
@@ -145,12 +145,13 @@ def test_login_when_not_configured(env):
 
 def test_new_user_is_created_without_password_and_gets_a_working_session(env):
     r = _sign_in(env)
-    frag = _fragment(r)
-    assert frag.startswith("google=")
+    assert _fragment(r) == "google=ok"                      # the address carries no token
     assert r.headers["cache-control"] == "no-store" and r.headers["referrer-policy"] == "no-referrer"
-    token = frag.split("=", 1)[1]
-    me = env.client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert me.status_code == 200
+    cookies = [c.lower() for c in r.headers.get_list("set-cookie")]
+    session = next(c for c in cookies if c.startswith("tm_session="))
+    assert "httponly" in session and "secure" in session and "samesite=lax" in session
+    assert any(c.startswith("tm_signed_in=1") for c in cookies)
+    me = env.client.get("/auth/me")                         # the session cookie signs the browser in
     body = me.json()
     assert body["email"] == "traveller@gmail.com" and body["name"] == "Anna Traveller"
     assert body["email_verified"] is True and body["has_password"] is False
@@ -162,7 +163,7 @@ def test_second_sign_in_reuses_the_same_user(env):
     _sign_in(env)
     env.client.cookies.clear()
     r = _sign_in(env)
-    assert _fragment(r).startswith("google=")
+    assert _fragment(r) == "google=ok"
     with env.Session() as db:
         assert db.query(User).count() == 1 and db.query(UserIdentity).count() == 1
 
@@ -173,7 +174,7 @@ def test_existing_confirmed_account_gets_google_linked_and_keeps_its_password(en
                     email_verified=True))
         db.commit()
     r = _sign_in(env)
-    assert _fragment(r).startswith("google=")
+    assert _fragment(r) == "google=ok"
     with env.Session() as db:
         u = db.query(User).one()
         assert u.password_hash and u.token_version == 0
@@ -190,7 +191,7 @@ def test_unconfirmed_account_is_taken_back_from_whoever_registered_it(env):
         db.commit()
         old_token = token_for(u)
     r = _sign_in(env)
-    assert _fragment(r).startswith("google=")
+    assert _fragment(r) == "google=ok"
     with env.Session() as db:
         u = db.query(User).one()
         assert u.password_hash is None and u.token_version == 1 and u.email_verified is True
@@ -200,11 +201,10 @@ def test_unconfirmed_account_is_taken_back_from_whoever_registered_it(env):
 
 
 def test_account_without_password_cannot_use_password_login_or_change_password(env):
-    r = _sign_in(env)
-    token = _fragment(r).split("=", 1)[1]
+    _sign_in(env)
     login = env.client.post("/auth/login", data={"username": "traveller@gmail.com", "password": "anything at all 1"})
     assert login.status_code == 401
-    ch = env.client.post("/auth/change-password", headers={"Authorization": f"Bearer {token}"},
+    ch = env.client.post("/auth/change-password", headers={"X-Requested-With": "XMLHttpRequest"},
                          json={"current_password": "x", "new_password": "a brand new password 1"})
     assert ch.status_code == 400 and "Forgot password" in ch.json()["detail"]
 
@@ -253,9 +253,11 @@ def test_token_signed_with_another_key_is_refused(env):
     assert _fragment(_sign_in(env, raw_id_token=forged)) == "google_error=failed"
 
 
-def test_unsigned_token_is_refused(env):
+@pytest.mark.parametrize("key, alg", [(None, "none"), ("x" * 40, "HS256")])
+def test_unsigned_or_wrongly_signed_token_is_refused(env, key, alg):
     forged = jwt.encode({"iss": "https://accounts.google.com", "aud": CLIENT_ID, "sub": "1", "email": "a@b.co",
-                         "email_verified": True, "exp": int(time.time()) + 600}, "", algorithm="HS256")
+                         "email_verified": True, "exp": int(time.time()) + 600}, key, algorithm=alg,
+                        headers={"kid": KID})
     assert _fragment(_sign_in(env, raw_id_token=forged)) == "google_error=failed"
 
 
@@ -295,7 +297,7 @@ def test_callback_cannot_be_replayed_with_the_same_cookie(env):
     env.monkeypatch.setattr(google_auth, "exchange_code",
                             lambda c, v: {"id_token": _id_token(q["nonce"][0]), "access_token": "at"})
     first = env.client.get("/auth/google/callback", params={"code": "abc", "state": q["state"][0]})
-    assert _fragment(first).startswith("google=")
+    assert _fragment(first) == "google=ok"
     # the callback deleted the cookie: replaying the same URL has nothing to check against
     second = env.client.get("/auth/google/callback", params={"code": "abc", "state": q["state"][0]})
     assert _fragment(second) == "google_error=expired"

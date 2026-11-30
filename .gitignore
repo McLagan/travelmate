@@ -21,3 +21,6 @@ backend/uploads/
 # leftovers
 *.patch
 *.db
+
+# front-end tests
+tests-frontend/node_modules/

@@ -1,6 +1,6 @@
 /* Sign in with Google (front end).
-   - Loaded BEFORE app.js: the first lines take the session token that /auth/google/callback leaves in the
-     #fragment and put it where app.js looks for it, so the app starts already signed in.
+   - /auth/google/callback signs the browser in with the httpOnly session cookie and comes back to "/" with only the
+     outcome in the #fragment: google=ok, or google_error=<code> (shown as a message here).
    - After the page is ready: asks /auth/providers and, only when Google is configured on the server,
      adds a "Continue with Google" button to the sign-in / sign-up window. */
 (function () {
@@ -14,21 +14,16 @@
         not_configured: 'Sign-in with Google is not set up yet.',
     };
 
-    // ---- result of the redirect: #google=<session token> or #google_error=<code> ----
+    // ---- result of the redirect: #google=ok (the session cookie is already set) or #google_error=<code> ----
     let errorCode = null;
     try {
         const params = new URLSearchParams(location.hash.slice(1));
-        const token = params.get('google');
         const err = params.get('google_error');
-        if (token || err) {
-            history.replaceState(null, '', location.pathname + location.search);   // the token must not stay in the address bar / history
+        if (params.has('google') || err) {
+            history.replaceState(null, '', location.pathname + location.search);   // keep the address bar clean
         }
-        if (token && /^[A-Za-z0-9._-]{20,2000}$/.test(token)) {
-            localStorage.setItem('token', token);
-        } else if (err) {
-            errorCode = Object.prototype.hasOwnProperty.call(MESSAGES, err) ? err : 'failed';
-        }
-    } catch (e) { /* storage blocked: the person simply stays signed out */ }
+        if (err) errorCode = Object.prototype.hasOwnProperty.call(MESSAGES, err) ? err : 'failed';
+    } catch (e) { /* ignore */ }
 
     const G_LOGO = '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">'
         + '<path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/>'

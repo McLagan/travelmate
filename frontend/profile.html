@@ -383,6 +383,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <!-- Application Scripts -->
+    <script src="session.js"></script>
     <script src="config.js"></script>
     <script src="utils.js"></script>
     <script src="navigation.js"></script>
@@ -393,7 +394,7 @@
     <script src="account.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
-            if (localStorage.getItem('token')) CarsUI.mount(document.getElementById('profileCars'));
+            if (Session.flag()) CarsUI.mount(document.getElementById('profileCars'));
             const sel = document.getElementById('placeLangSel');
             sel.innerHTML = Object.entries(PLACE_LANGS).map(([k, v]) => `<option value="${k}" ${k === placeLang() ? 'selected' : ''}>${v}</option>`).join('');
             sel.addEventListener('change', () => setPlaceLang(sel.value));

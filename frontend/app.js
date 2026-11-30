@@ -7,7 +7,6 @@ class TravelMateApp {
     constructor() {
         // Global state
         this.currentUser = null;
-        this.authToken = null;
         this.isAuthMode = 'login';
         this.isModalOperationInProgress = false;
 
@@ -84,9 +83,7 @@ class TravelMateApp {
     // Authentication status check
     async checkAuthStatus() {
         try {
-            this.authToken = localStorage.getItem('token');
-
-            if (this.authToken) {
+            if (Session.flag()) {
                 await this.validateToken();
             } else {
                 this.showGuestMode();
@@ -104,7 +101,7 @@ class TravelMateApp {
             this.setAuthenticatedUser(response);
         } catch (error) {
             CONFIG.warn('Token validation failed, clearing auth');
-            localStorage.removeItem('token');
+            Session.clearFlag();
             this.showGuestMode();
         }
     }
@@ -164,8 +161,7 @@ class TravelMateApp {
                 'Content-Type': 'application/x-www-form-urlencoded'
             });
 
-            this.authToken = response.access_token;
-            localStorage.setItem('token', this.authToken);
+            // the server has set the httpOnly session cookie; this page never sees the token
 
             // Get user info
             const userResponse = await this.api.get('/auth/me');
@@ -248,7 +244,6 @@ class TravelMateApp {
 
     showGuestMode() {
         this.currentUser = null;
-        this.authToken = null;
 
         // Update UI
         document.getElementById('loginBtn').style.display = 'inline-flex';
@@ -266,7 +261,7 @@ class TravelMateApp {
 
     logout() {
         try {
-            localStorage.removeItem('token');
+            Session.logout();
             this.showGuestMode();
             this.clearRouteDisplay();
             this.clearMap();
@@ -274,8 +269,7 @@ class TravelMateApp {
         } catch (error) {
             console.warn('Logout error (safe to ignore if from browser extension):', error);
             // Принудительный logout
-            localStorage.removeItem('token');
-            window.location.reload();
+            Session.logout().finally(() => window.location.reload());
         }
     }
 

@@ -182,12 +182,11 @@ class MapPlacesManager {
         };
 
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/places`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(placeData)
             });
@@ -287,10 +286,9 @@ class MapPlacesManager {
         if (!this.app.currentUser) return;
 
         try {
-            const token = localStorage.getItem('token');
+            const token = Session.flag();
             const response = await fetch(`${window.CONFIG.API_BASE_URL}/profile/places`, {
                 headers: {
-                    'Authorization': `Bearer ${token}`
                 }
             });
 
@@ -545,7 +543,7 @@ class MapPlacesManager {
     }
 
     async sendPlaceData(data) {
-        const token = localStorage.getItem('token');
+        const token = Session.flag();
 
         // If there's a photo, use FormData
         if (data.photo) {
@@ -561,7 +559,6 @@ class MapPlacesManager {
             return fetch(`${window.CONFIG.API_BASE_URL}/profile/places`, {
                 method: 'POST',
                 headers: {
-                    'Authorization': `Bearer ${token}`
                 },
                 body: formData
             });
@@ -570,8 +567,7 @@ class MapPlacesManager {
             return fetch(`${window.CONFIG.API_BASE_URL}/profile/places`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(data)
             });

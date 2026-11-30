@@ -12,7 +12,7 @@
 
     async function api(method, path, body) {
         const r = await fetch(path, {
-            method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+            method, headers: { 'Content-Type': 'application/json' },
             body: body ? JSON.stringify(body) : undefined,
         });
         const j = r.status === 204 ? null : await r.json().catch(() => null);

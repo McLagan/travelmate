@@ -1,0 +1,7 @@
+{
+  "name": "travelmate-frontend-tests",
+  "private": true,
+  "description": "Tests of the front-end session code (frontend/session.js, account.js). Run: npm ci && npm test",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "jsdom": "26.1.0" }
+}

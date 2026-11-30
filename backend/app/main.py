@@ -249,6 +249,10 @@ async def verify_email_page():
 async def account_js():
     return FileResponse("frontend/account.js", media_type="application/javascript")
 
+@app.get("/session.js")
+async def session_js():
+    return FileResponse("frontend/session.js", media_type="application/javascript")
+
 @app.get("/google-login.js")
 async def google_login_js():
     return FileResponse("frontend/google-login.js", media_type="application/javascript")

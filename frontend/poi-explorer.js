@@ -119,7 +119,7 @@ async function searchPOIs() {
     try {
         const resp = await fetch(CONFIG.getEndpoint('/routes/pois'), {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
             signal: controller.signal,
         });

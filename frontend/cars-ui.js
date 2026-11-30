@@ -8,7 +8,7 @@ const CarsUI = {
 
     async api(method, path, body) {
         const r = await fetch(`${window.CONFIG.API_BASE_URL}${path}`, {
-            method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+            method, headers: { 'Content-Type': 'application/json' },
             body: body ? JSON.stringify(body) : undefined,
         });
         if (!r.ok) {

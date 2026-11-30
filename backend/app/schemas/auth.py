@@ -32,7 +32,8 @@ class UserLogin(BaseModel):
 
 
 class Token(BaseModel):
-    access_token: str
+    """Our own pages get the session as an httpOnly cookie and no token in the body (access_token is None)."""
+    access_token: Optional[str] = None
     token_type: str = "bearer"
 
 

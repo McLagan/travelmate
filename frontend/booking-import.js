@@ -74,7 +74,7 @@ const BookingImport = {
             const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 120000);
             const r = await fetch(`${window.CONFIG.API_BASE_URL}/routes/booking-extract`, {
                 method: 'POST', signal: ctrl.signal,
-                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(body) });
             clearTimeout(t);
             const j = await r.json().catch(() => null);
