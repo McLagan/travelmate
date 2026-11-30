@@ -22,6 +22,9 @@ RATES: List[Tuple[str, str, float, str, bool]] = [
     (r"autovia padana", "km", 0.07968, "autoviapadana.it 2026, A21 Piacenza-Brescia", True),
     (r"autostrade valdostane", "km", 0.216, "sav-a5.it 2026, mountain", True),
     (r"asti.?cuneo", "km", 0.13540, "asticuneo.it 2026, mountain", True),
+    (r"pedemontana", "km", 0.1811, "Pedemontana class 1 0.14845 excl. VAT incl. ANAS (2025, Telepass moveo) +VAT", True),
+    (r"sitaf|traforo autostradale del frejus", "km", 0.18,
+     "sitaf.it 2026 A32 open barriers Avigliana 5.50 + Salbertrand 7.50 EUR for about 72 km Torino-Bardonecchia", True),
     # derived: SALT publishes 0.10735 excl. VAT (2025, mountain, A15); +1.5% for 2026, +22% VAT
     (r"ligure toscana|\bsalt\b", "km", 0.1329, "salt.it 0.10735 excl. VAT 2025 (A15 mountain) +1.5% 2026 +VAT", False),
     # rough: average unit tariff of the concession from ART documents (excl. VAT) + 22% VAT

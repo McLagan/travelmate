@@ -135,7 +135,7 @@ class KmTolls:
     PRICE_URL = MIRRORS[0]
     CHECK_EVERY_H = 24 * 30
     RETRY_H = 1                  # unfinished download: continue every hour
-    ATTENTION = "operators priced with the default rate - set “Our €” for them below (type rate_km)"
+    ATTENTION = "operators with no rate of their own (national default) - set “Our €” for them below (type rate_km)"
 
     def __init__(self, cc: str, name: str, bbox, rates, default_rate: float, source_page: str, note: str,
                  min_km_total: float, must_have: str, round_step: float = 0.1, rate_source: Optional[str] = None):
@@ -293,10 +293,36 @@ class KmTolls:
     def summary(self, net: dict) -> str:
         return f"{sum(net['km_by_op'].values())} km of tolled motorway, {len(net['ops'])} operators (OpenStreetMap, ODbL)"
 
-    def missing_coords(self, net: dict) -> List[str]:
-        """For the admin: operators priced with the default rate."""
-        return [op for op in net.get("ops", []) if not self.rate_for(op)[3] and net["km_by_op"].get(op, 0) >= 5
-                and op != "unknown operator"]
+    ATTENTION_USES_DB = True
+
+    def _own(self, db: Optional[Session]) -> set:
+        if db is None:
+            return set()
+        return {t.name for t in db.query(TollItem).filter(TollItem.source == self.rate_source,
+                                                           TollItem.override_price_eur.isnot(None))}
+
+    def _listed_ops(self, net: dict) -> List[str]:
+        return [op for op in net.get("ops", []) if net["km_by_op"].get(op, 0) >= 5 and op != "unknown operator"]
+
+    def missing_coords(self, net: dict, db: Optional[Session] = None) -> List[str]:
+        """For the admin: operators with NO rate of their own (national default) and no "Our €"."""
+        own = self._own(db)
+        return [op for op in self._listed_ops(net)
+                if op not in own and not any(re.search(rx, op, re.I) for rx, *_ in self.rates)]
+
+    def rough_rates(self, net: dict, db: Optional[Session] = None) -> List[str]:
+        """For the admin: operators with an approximate (not exact) rate in the code and no "Our €"."""
+        own = self._own(db)
+        out = []
+        for op in self._listed_ops(net):
+            if op in own:
+                continue
+            for rx, kind, val, src, ok in self.rates:
+                if re.search(rx, op, re.I):
+                    if not ok:
+                        out.append(f"{op} {val:g}{' €' if kind == 'flat' else ' €/km'}")
+                    break
+        return out
 
     # ---------- trip ----------
     def trip_tolls(self, db: Session, legs: List[dict]) -> Optional[dict]:

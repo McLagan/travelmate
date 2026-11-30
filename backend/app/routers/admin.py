@@ -72,7 +72,9 @@ def toll_lists(db: Session = Depends(get_db), user: User = Depends(require_admin
         if pl:
             data = json.loads(pl.data)
             item["active"] = {"valid_from": pl.valid_from, "fetched_at": pl.fetched_at, "summary": mod.summary(data),
-                              "missing_coords": mod.missing_coords(data),
+                              "missing_coords": (mod.missing_coords(data, db) if getattr(mod, "ATTENTION_USES_DB", False)
+                                                 else mod.missing_coords(data)),
+                              "rough": mod.rough_rates(data, db) if hasattr(mod, "rough_rates") else [],
                               "attention_label": getattr(mod, "ATTENTION", "stations without coordinates (not priced)")}
         out.append(item)
     return out

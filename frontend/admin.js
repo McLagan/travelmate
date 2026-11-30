@@ -54,6 +54,7 @@
             <div>${a ? `${esc(a.valid_from || '')}<br><small>${esc(a.summary)}</small>` : '<span class="err-text">no data yet</span>'}</div>
             <div class="tb-note">checked ${dt(l.last_ok_at)} · <a href="${esc(l.page || l.source)}" target="_blank" rel="noopener">source ↗</a></div>
             ${a && a.missing_coords.length ? `<div class="tb-note err-text">${esc(a.attention_label)}: ${esc(a.missing_coords.join(', '))}</div>` : ''}
+            ${a && a.rough && a.rough.length ? `<div class="tb-note">approximate rates (averages, not exact per route): ${esc(a.rough.join(', '))}</div>` : ''}
             ${l.last_error ? `<div class="tb-note ${busy ? '' : 'err-text'}">${busy ? '' : 'last check failed '}(${dt(l.last_attempt_at)}): ${esc(l.last_error)}</div>` : ''}
             ${withButton ? `<button class="btn btn-outline btn-sm" data-check="${esc(l.country)}">Check now</button>` : ''}
         </div>`;
