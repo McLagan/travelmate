@@ -18,7 +18,17 @@ RATES: List[Tuple[str, str, float, str, bool]] = [
     (r"ivrea torino piacenza|\bitp\b", "km", 0.083753, "itpspa.it A5/A55 plain 2026", True),
     (r"\bcav\b|concessioni autostradali venete", "km", 0.06577, "cavspa.it via calcolo.tools (A4 Padova-Mestre)", False),
     (r"salerno pompei napoli", "flat", 2.30, "salernopompeinapolispa.it flat class A", True),
-    (r"tangenziale di napoli", "flat", 1.00, "default, not verified", False),
+    # official "tariffe unitarie per l'utenza 2026" pages of the operators (class A, VAT and ANAS share included)
+    (r"autovia padana", "km", 0.07968, "autoviapadana.it 2026, A21 Piacenza-Brescia", True),
+    (r"autostrade valdostane", "km", 0.216, "sav-a5.it 2026, mountain", True),
+    (r"asti.?cuneo", "km", 0.13540, "asticuneo.it 2026, mountain", True),
+    # derived: SALT publishes 0.10735 excl. VAT (2025, mountain, A15); +1.5% for 2026, +22% VAT
+    (r"ligure toscana|\bsalt\b", "km", 0.1329, "salt.it 0.10735 excl. VAT 2025 (A15 mountain) +1.5% 2026 +VAT", False),
+    # rough: average unit tariff of the concession from ART documents (excl. VAT) + 22% VAT
+    (r"alto adriatico", "km", 0.0874, "ART parere 44/2025: average 0.07166 excl. VAT (2026) +VAT", False),
+    (r"serravalle", "km", 0.1033, "ART parere 11/2026: average 0.0847 excl. VAT (2026) +VAT", False),
+    (r"tangenziale esterna", "km", 0.203, "about 6.70 EUR for 33 km (facile.it), not official", False),
+    (r"tangenziale di napoli", "flat", 1.10, "about 1.00-1.15 EUR per passage (facile.it), not official", False),
 ]
 
 IT = KmTolls(

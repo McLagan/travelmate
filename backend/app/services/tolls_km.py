@@ -164,7 +164,7 @@ class KmTolls:
                                 price_eur=val, currency="EUR", info=f"Car, VAT incl. Source: {src}", reviewed=ok,
                                 hidden=False, gone=False, fetched_at=_now()))
             elif t.price_eur != val:
-                t.prev_price_eur, t.price_eur, t.reviewed, t.changed_at = t.price_eur, val, False, _now()
+                t.prev_price_eur, t.price_eur, t.reviewed, t.changed_at = t.price_eur, val, ok, _now()
                 t.info = f"Car, VAT incl. Source: {src}"
 
     def _rates(self, db: Session) -> Dict[str, Tuple[str, float, bool]]:
@@ -218,6 +218,17 @@ class KmTolls:
         st.last_attempt_at = _now()
         db.commit()
         try:
+            active = self.active_list(db)
+            fetched = active.fetched_at if active else None
+            if fetched is not None and fetched.tzinfo is None:
+                fetched = fetched.replace(tzinfo=timezone.utc)
+            if active and fetched and (_now() - fetched).total_seconds() < self.CHECK_EVERY_H * 3600 \
+                    and not self._partial(db):
+                # network is fresh: only bring operator rates up to date (new rates in the code apply at once)
+                self.sync_rate_items(db, self._net(active)["ops"])
+                st.last_ok_at, st.last_error = _now(), None
+                db.commit()
+                return {"ok": True, "changed": False, "note": "network up to date, operator rates synced"}
             all_tiles = self.tiles()
             part = self._partial(db)
             if not part:
@@ -284,7 +295,8 @@ class KmTolls:
 
     def missing_coords(self, net: dict) -> List[str]:
         """For the admin: operators priced with the default rate."""
-        return [op for op in net.get("ops", []) if not self.rate_for(op)[3] and net["km_by_op"].get(op, 0) >= 5]
+        return [op for op in net.get("ops", []) if not self.rate_for(op)[3] and net["km_by_op"].get(op, 0) >= 5
+                and op != "unknown operator"]
 
     # ---------- trip ----------
     def trip_tolls(self, db: Session, legs: List[dict]) -> Optional[dict]:
