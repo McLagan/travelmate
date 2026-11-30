@@ -50,7 +50,7 @@
     // invitations to other people's trips: they join "My Trips" only after "Accept"
     async function loadInvitations() {
         const box = document.getElementById('tripInvites');
-        if (!box || !token()) return;
+        if (!box || !Session.flag()) return;
         try {
             const list = await api('GET', '/sharing/invitations');
             box.innerHTML = (list || []).map(i => `
@@ -73,7 +73,7 @@
 
     async function load() {
         const box = document.getElementById('tripsList');
-        if (!token()) { box.innerHTML = '<div class="empty-state"><p>Sign in on the <a href="/map">map page</a> to see your trips.</p></div>'; return; }
+        if (!Session.flag()) { box.innerHTML = '<div class="empty-state"><p>Sign in on the <a href="/map">map page</a> to see your trips.</p></div>'; return; }
         try {
             const data = await api('GET', `/routes/?limit=100&_=${Date.now()}`);
             const trips = data?.routes || [];
