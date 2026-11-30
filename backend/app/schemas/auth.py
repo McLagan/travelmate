@@ -44,6 +44,7 @@ class UserResponse(BaseModel):
     is_active: bool
     email_verified: bool = False
     is_admin: bool = False
+    has_password: bool = True
 
     class Config:
         from_attributes = True

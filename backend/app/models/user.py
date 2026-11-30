@@ -2,7 +2,7 @@
 User model for authentication and profiles
 """
 
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 
@@ -15,7 +15,8 @@ class User(Base):
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String, unique=True, index=True, nullable=False)
     name = Column(String, nullable=False)
-    password_hash = Column(String, nullable=False)
+    # empty for accounts that only sign in with Google (they can set a password with "Forgot password")
+    password_hash = Column(String)
     is_active = Column(Boolean, default=True)
     # bumped on password change / reset: every token issued before stops working
     token_version = Column(Integer, nullable=False, default=0, server_default="0")
@@ -34,6 +35,11 @@ class User(Base):
     routes = relationship("Route", back_populates="user")
     visited_countries = relationship("VisitedCountry", back_populates="user")
     user_places = relationship("UserPlace", back_populates="user")
+    identities = relationship("UserIdentity", cascade="all, delete-orphan")
+
+    @property
+    def has_password(self) -> bool:
+        return bool(self.password_hash)
 
 
 class AuthToken(Base):
@@ -46,4 +52,17 @@ class AuthToken(Base):
     token_hash = Column(String(64), nullable=False, unique=True, index=True)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     used_at = Column(DateTime(timezone=True))
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class UserIdentity(Base):
+    """A sign-in method linked to a user (Google today; Apple etc. later). (provider, subject) is unique."""
+    __tablename__ = "user_identities"
+    __table_args__ = (UniqueConstraint("provider", "subject", name="uq_identity_provider_subject"),)
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(16), nullable=False)        # "google"
+    subject = Column(String(255), nullable=False)        # the provider's stable id of the person ("sub")
+    email = Column(String)                               # address at the time of linking (for information)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

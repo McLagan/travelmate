@@ -13,6 +13,7 @@ from app.database import engine
 from app.models import User, Route, RouteWaypoint, VisitedCountry, UserPlace, PlaceImage  # Импортируем модели
 from app.models import toll as _toll_models  # noqa: F401  (tables for create_all)
 from app.routers import auth, locations, routes, profile, ferries, flights, cars, sharing, tolls, admin
+from app.routers import google_oauth
 from app.middleware.security import (
     RateLimitMiddleware,
     SecurityHeadersMiddleware,
@@ -52,6 +53,15 @@ def _ensure_columns():
                     print(f"✓ added column {table}.{name}")
 
 _ensure_columns()
+
+# Accounts created with "Sign in with Google" have no password: the column used to be NOT NULL.
+def _allow_passwordless_users():
+    from sqlalchemy import text
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL"))
+
+_allow_passwordless_users()
 
 # Ensure upload directories exist
 def ensure_upload_directories():
@@ -127,6 +137,7 @@ app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # Include API routes
 app.include_router(auth.router, prefix="/auth", tags=["Authentication"])
+app.include_router(google_oauth.router, prefix="/auth", tags=["Authentication"])
 app.include_router(locations.router, prefix="/locations", tags=["Locations"])
 app.include_router(routes.router, prefix="/routes", tags=["Routes"])
 app.include_router(profile.router, prefix="/profile", tags=["Profile"])
@@ -237,6 +248,10 @@ async def verify_email_page():
 @app.get("/account.js")
 async def account_js():
     return FileResponse("frontend/account.js", media_type="application/javascript")
+
+@app.get("/google-login.js")
+async def google_login_js():
+    return FileResponse("frontend/google-login.js", media_type="application/javascript")
 
 @app.get("/trip")
 async def serve_trip_page():

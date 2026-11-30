@@ -115,6 +115,9 @@ def verify_email(db: Session, token: str) -> User:
 
 
 def change_password(db: Session, user: User, current: str, new: str) -> User:
+    if not user.password_hash:
+        raise _bad_request('Your account has no password yet (you sign in with Google). '
+                           'Use "Forgot password" on the sign-in window to set one.')
     if not verify_password(current, user.password_hash):
         raise _bad_request("Current password is wrong")
     check_password(new, user.email, user.name)
