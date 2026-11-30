@@ -13,6 +13,7 @@ import asyncio
 import json
 import math
 import re
+import zlib
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 
@@ -153,12 +154,13 @@ class KmTolls:
         return "km", self.default_rate, "default (national average), not verified", False
 
     def sync_rate_items(self, db: Session, ops: List[str]):
-        have = {t.source_id: t for t in db.query(TollItem).filter(TollItem.source == self.rate_source)}
+        # toll_items.source_id is an integer column: a stable number from the operator name; the name is the key
+        have = {t.name: t for t in db.query(TollItem).filter(TollItem.source == self.rate_source)}
         for op in ops:
             kind, val, src, ok = self.rate_for(op)
             t = have.get(op)
             if not t:
-                db.add(TollItem(source=self.rate_source, source_id=op, country=self.cc, type="rate_" + kind, name=op,
+                db.add(TollItem(source=self.rate_source, source_id=zlib.crc32(op.encode()) & 0x7FFFFFFF, country=self.cc, type="rate_" + kind, name=op,
                                 price_eur=val, currency="EUR", info=f"Car, VAT incl. Source: {src}", reviewed=ok,
                                 hidden=False, gone=False, fetched_at=_now()))
             elif t.price_eur != val:
@@ -169,8 +171,8 @@ class KmTolls:
         out = {}
         for t in db.query(TollItem).filter(TollItem.source == self.rate_source, TollItem.hidden.is_(False)):
             own = t.override_price_eur is not None
-            out[t.source_id] = ("flat" if t.type == "rate_flat" else "km", t.override_price_eur if own else t.price_eur,
-                                own or self.rate_for(t.source_id)[3])
+            out[t.name] = ("flat" if t.type == "rate_flat" else "km", t.override_price_eur if own else t.price_eur,
+                           own or self.rate_for(t.name)[3])
         return out
 
     # ---------- network ----------
